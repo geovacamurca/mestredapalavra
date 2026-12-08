@@ -18,7 +18,7 @@ npm install
 cp .env.example .env.local
 ```
 
-Preencha `.env.local` com a URL do projeto e a chave **publishable/anon** pública:
+Preencha `.env.local` com a URL do projeto e a chave **publishable/anon** pública. O arquivo `.env.example` é apenas um modelo e não carrega automaticamente:
 
 ```dotenv
 VITE_SUPABASE_URL=https://SEU-PROJETO.supabase.co
@@ -33,9 +33,18 @@ npm run dev
 
 ## Banco de dados
 
-A primeira migração está em `supabase/migrations/001_initial_schema.sql`. Execute-a no SQL Editor do projeto Supabase. Ela cria perfis com RLS para acesso aos próprios dados e uma tabela de papéis sem permissão de escrita pelo cliente. Atribuição de funções elevadas deve ser feita por operação protegida no servidor, nunca por controle visual no frontend.
+Aplique `supabase/migrations/001_initial_schema.sql` e depois `supabase/migrations/002_connection_health.sql` no SQL Editor do projeto. O diagnóstico de conexão consulta o RPC `connection_health`, confirma comunicação real com o banco e verifica a existência da tabela `profiles`; não grava nem retorna dados pessoais.
 
 Ative confirmação de e-mail e configure URLs de redirecionamento em Supabase Auth conforme os domínios de desenvolvimento e produção. As políticas de senha, recuperação de senha e verificação de e-mail devem ser revistas antes da publicação.
+
+## Testes
+
+```bash
+npm test
+npm run build
+```
+
+O teste local cobre o comportamento sem configuração. O fluxo de autenticação e CRUD/RLS requer variáveis reais, migrações aplicadas e usuário de teste controlado; não use service-role para esses testes.
 
 ## Arquitetura planejada
 
@@ -45,9 +54,13 @@ Ative confirmação de e-mail e configure URLs de redirecionamento em Supabase A
 - Backend/Edge Functions: operações privilegiadas e integração Gemini; segredos somente no ambiente seguro do servidor.
 - Storage e Realtime: adicionar buckets, validação, políticas e canais quando os módulos correspondentes forem implementados.
 
+## Auditoria
+
+Consulte [`docs/supabase-audit.md`](docs/supabase-audit.md) para causa encontrada, mudanças e limitações dos testes realizados.
+
 ## Próximos passos
 
-1. Aplicar e validar a migração no Supabase e testar cadastro, confirmação e login.
+1. Aplicar e validar as migrações no Supabase e testar cadastro, confirmação e login.
 2. Implementar perfil e recuperação de senha com políticas e testes.
 3. Definir fontes bíblicas e licenças antes de carregar textos; depois construir biblioteca e consulta.
 4. Implementar módulos por etapa com esquema, RLS, estados vazios e testes reais.

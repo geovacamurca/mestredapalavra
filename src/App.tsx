@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import {
-  Activity, ArrowRight, AudioLines, BookMarked, BookOpen, BookText, CalendarDays,
+  Activity, ArrowRight, BookMarked, BookOpen, BookText, CalendarDays,
   Check, ChevronDown, Church, Compass, GraduationCap, Headphones, HeartHandshake,
   Home, Library, LogOut, Menu, MessageCircle, Moon, Network, PanelLeftClose,
   Presentation, Search, Settings2, ShieldCheck, Sparkles, Sun, Users, X,
 } from 'lucide-react'
-import { getSupabase, supabaseConfigured } from './lib/supabase'
+import { diagnoseSupabaseConnection, getSupabase, supabaseConfiguration, supabaseConfigured } from './lib/supabase'
 
 type ModuleItem = { label: string; icon: typeof BookOpen; group: string; status: 'live' | 'planned' }
 
@@ -32,20 +32,29 @@ const quickAccess = [
   { title: 'Mestre IA', description: 'Assistente de estudo, disponível após integração segura.', icon: Sparkles, label: 'Conhecer o módulo' },
 ]
 
-function AuthScreen() {
+function AuthScreen({ initialError }: { initialError?: string }) {
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [diagnosing, setDiagnosing] = useState(false)
+  const [diagnostic, setDiagnostic] = useState('')
   const [notice, setNotice] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initialError ?? '')
+
+  async function testConnection() {
+    setDiagnosing(true); setDiagnostic('Verificando conexão real com o Supabase…')
+    const result = await diagnoseSupabaseConnection()
+    setDiagnostic(result.message)
+    setDiagnosing(false)
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     setError(''); setNotice('')
     if (!supabaseConfigured) {
-      setError('A autenticação ainda não foi configurada. Adicione a chave pública do Supabase em .env.local e reinicie o servidor.')
+      setError(supabaseConfiguration.message ?? 'Configuração do Supabase incompleta.')
       return
     }
     setBusy(true)
@@ -86,9 +95,11 @@ function AuthScreen() {
           <label>Senha<input required type="password" minLength={8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Mínimo de 8 caracteres" /></label>
           {error && <div role="alert" className="alert error">{error}</div>}
           {notice && <div role="status" className="alert success">{notice}</div>}
-          {!supabaseConfigured && <div className="alert info"><ShieldCheck size={17} /> Configure o Supabase para habilitar o acesso seguro.</div>}
-          <button className="button primary full" type="submit" disabled={busy}>{busy ? 'Aguarde…' : mode === 'login' ? 'Entrar na plataforma' : 'Criar conta'} <ArrowRight size={17} /></button>
+          {!supabaseConfigured && <div className="alert info"><ShieldCheck size={17} /> {supabaseConfiguration.message} Configure as variáveis no ambiente de execução e reinicie o servidor.</div>}
+          {diagnostic && <div role="status" className={`alert ${diagnostic.startsWith('Conexão real') ? 'success' : 'info'}`}>{diagnostic}</div>}
+          <button className="button primary full" type="submit" disabled={busy || !supabaseConfigured}>{busy ? 'Aguarde…' : mode === 'login' ? 'Entrar na plataforma' : 'Criar conta'} <ArrowRight size={17} /></button>
         </form>
+        <button className="connection-test" type="button" disabled={diagnosing} onClick={testConnection}>{diagnosing ? 'Testando…' : 'Testar conexão com Supabase'}</button>
         <p className="switch-auth">{mode === 'login' ? 'Ainda não tem uma conta?' : 'Já tem uma conta?'} <button onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); setNotice('') }}>{mode === 'login' ? 'Cadastre-se' : 'Entrar'}</button></p>
         <p className="legal-note">Ao continuar, você concorda com os termos de uso e a política de privacidade da plataforma.</p>
       </div>
@@ -133,7 +144,7 @@ function AppShell({ session, onSignOut }: { session: Session; onSignOut: () => v
       <header className="topbar"><button className="icon-button mobile-menu" aria-label="Abrir menu" onClick={() => setSidebarOpen(true)}><Menu size={21} /></button><div className="breadcrumb">Mestre da Palavra <span>/</span> <b>{active}</b></div><div className="top-actions"><div className={`search-box ${searchOpen ? 'search-active' : ''}`}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} onFocus={() => setSearchOpen(true)} onBlur={() => window.setTimeout(() => setSearchOpen(false), 160)} placeholder="Buscar módulos" aria-label="Buscar módulos" />{search && <div className="search-results">{filteredModules.length ? filteredModules.map(item => <button key={item.label} onMouseDown={() => navigate(item.label)}><item.icon size={16} />{item.label}</button>) : <p>Nenhum módulo encontrado.</p>}</div>}</div><button className="icon-button theme-toggle" aria-label={dark ? 'Ativar modo claro' : 'Ativar modo escuro'} onClick={() => setDark(!dark)}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button><button className="user-chip" onClick={onSignOut} title="Sair da conta"><span className="avatar small-avatar">{initials}</span><span>{displayName}</span><ChevronDown size={15} /></button></div></header>
       <main className="content-area">
         {active === 'Painel inicial' ? <>
-          <div className="welcome-row"><div><p className="eyebrow gold-text">TERÇA-FEIRA · JORNADA DE APRENDIZADO</p><h1>Que bom ter você aqui, {displayName}.</h1><p className="muted">Um espaço para estudar, ensinar e compartilhar a Palavra com responsabilidade.</p></div><div className="welcome-icon"><BookMarked size={29} /></div></div>
+          <div className="welcome-row"><div><p className="eyebrow gold-text">JORNADA DE APRENDIZADO</p><h1>Que bom ter você aqui, {displayName}.</h1><p className="muted">Um espaço para estudar, ensinar e compartilhar a Palavra com responsabilidade.</p></div><div className="welcome-icon"><BookMarked size={29} /></div></div>
           <section className="verse-card"><div className="verse-symbol">“</div><div><p className="verse-label">PALAVRA PARA REFLETIR</p><blockquote>“Procura apresentar-te a Deus aprovado, como obreiro que não tem de que se envergonhar, que maneja bem a palavra da verdade.”</blockquote><span>2 Timóteo 2:15</span></div><div className="verse-decoration"><BookOpen size={52} /></div></section>
           <div className="section-title-row"><div><p className="eyebrow">COMECE POR AQUI</p><h2>Acessos principais</h2></div><span className="section-caption">Módulos serão ativados progressivamente</span></div>
           <section className="quick-grid">{quickAccess.map((item, index) => <button className={`quick-card quick-${index}`} key={item.title} onClick={() => navigate(item.title)}><div className="quick-icon"><item.icon size={21} /></div><div className="quick-copy"><h3>{item.title}</h3><p>{item.description}</p><span>{item.label}<ArrowRight size={14} /></span></div></button>)}</section>
@@ -155,14 +166,35 @@ function AppShell({ session, onSignOut }: { session: Session; onSignOut: () => v
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+  const [initialError, setInitialError] = useState('')
   useEffect(() => {
+    let mounted = true
     if (!supabaseConfigured) { setLoading(false); return }
     const supabase = getSupabase()
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false) })
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession))
-    return () => listener.subscription.unsubscribe()
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (mounted) setSession(nextSession)
+    })
+    supabase.auth.getSession()
+      .then(({ data, error }) => {
+        if (!mounted) return
+        if (error) setInitialError(`Não foi possível restaurar a sessão: ${error.message}`)
+        setSession(data.session)
+      })
+      .catch(reason => {
+        if (mounted) setInitialError(reason instanceof Error ? `Falha ao inicializar a sessão: ${reason.message}` : 'Falha ao inicializar a sessão Supabase.')
+      })
+      .finally(() => { if (mounted) setLoading(false) })
+    return () => { mounted = false; listener.subscription.unsubscribe() }
   }, [])
-  async function signOut() { await getSupabase().auth.signOut(); setSession(null) }
+  async function signOut() {
+    try {
+      const { error } = await getSupabase().auth.signOut()
+      if (error) throw error
+      setSession(null)
+    } catch (reason) {
+      setInitialError(reason instanceof Error ? `Não foi possível encerrar a sessão: ${reason.message}` : 'Não foi possível encerrar a sessão.')
+    }
+  }
   if (loading) return <div className="loading-screen"><div className="brand-mark"><BookOpen size={22} /></div><span>Carregando sua plataforma…</span></div>
-  return session ? <AppShell session={session} onSignOut={signOut} /> : <AuthScreen />
+  return session ? <AppShell session={session} onSignOut={signOut} /> : <AuthScreen initialError={initialError} />
 }
